@@ -29,6 +29,8 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
   const [lotes, setLotes] = useState<Lotes>(d.lotes[oficial.escenario])
   const [sel, setSel] = useState<string | null>(null)
   const [pestana, setPestana] = useState(0)
+  const [creditosPorPersona, setCreditosPorPersona] = useState('30')
+  const capacidadMensual = Number(creditosPorPersona)
   const [supuestos, setSupuestos] = usarSupuestos()
   const cobertura = usarCobertura(d, corrida, tasa)
   const [otra, setOtra] = useState<string>('')
@@ -196,6 +198,19 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
           </p>
           <p className="guia">Arrastra la línea amarilla para probar otra tasa. Toca un tubo para ver a quién llamar en ese lote.</p>
           <RangoCampana d={d} total={lotes.total} cobertura={cobertura} supuestos={supuestos} />
+          <section className="campana" aria-labelledby="capacidad-mensual">
+            <h2 id="capacidad-mensual">Personal para el próximo mes</h2>
+            <div className="campana-campos">
+              <label>Créditos por persona al mes
+                <input type="number" min={1} step={1} value={creditosPorPersona}
+                  onChange={e => setCreditosPorPersona(e.target.value)} />
+              </label>
+            </div>
+            <p aria-live="polite">{Number.isInteger(capacidadMensual) && capacidadMensual > 0
+              ? <><strong>{entero(Math.ceil(lotes.total / capacidadMensual))} personas</strong> para {entero(lotes.total)} créditos proyectados.</>
+              : 'Ingresa una capacidad mensual mayor que cero.'}</p>
+            <p className="nota">Referencia de planificación ajustable. Este cálculo no cambia los supuestos por horas del informe.</p>
+          </section>
           <Supuestos d={d} escenario={escenario} tasa={tasa} cambiarEscenario={nombre => {
             elegirEscenario(nombre)
             setSoltado(n => n + 1)
@@ -260,7 +275,7 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
       <section id="campana-panel" role="tabpanel" tabIndex={0} aria-labelledby={`campana-tab-${pestana}`} className="campana-panel">
         {pestana === 0 && <div className="fila-recorrido">
           <Recorrido d={d} tasa={tasa} incertidumbreLote={incLote} />
-          <Descargas corrida={corrida} escenario={escenario} onEnvioTasa={descargar} />
+          <Descargas corrida={corrida} vista={{ escenario, tasa }} supuestos={supuestos} onEnvioTasa={descargar} />
         </div>}
         {pestana === 1 && <EscenariosCampana d={d} corrida={corrida} escenario={escenario} lotes={lotes} supuestos={supuestos} />}
         {pestana === 2 && <SegmentosCampana d={d} corrida={corrida} lotes={lotes} tasa={tasa} />}

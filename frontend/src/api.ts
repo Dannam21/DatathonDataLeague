@@ -290,3 +290,6 @@ export const prioridadCampana = (id: string, tasa: number, top: number) =>
   pedir<Prioridad>(rutaCorrida(id) + '/clientes/prioridad', { tasa, top })
 export const urlPrioridadCampana = (id: string, tasa: number, top: number, formato: 'csv' | 'xlsx') =>
   url(rutaCorrida(id) + '/clientes/prioridad.' + formato, { tasa, top })
+
+export const urlInformePdf = (id: string, vista: VistaTasa, supuestos: SupuestosCampana) =>
+  url(rutaCorrida(id) + '/informe.pdf', { ...paramsVista(vista), ...supuestos })
