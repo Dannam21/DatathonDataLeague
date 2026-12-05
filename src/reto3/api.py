@@ -23,6 +23,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
+import pandas as pd
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,7 +36,7 @@ from .corridas import (BASE, ROLES, TOPE_BYTES, ArchivoDemasiadoGrande, ArchivoS
                        ErrorValidacion, GestorCorridas)
 from . import informe, informe_pdf
 from .config import ConfigPersonal, ErrorConfig
-from .servicio import EscenarioDesconocido, LoteDesconocido, Servicio
+from .servicio import EscenarioDesconocido, LoteDesconocido, Servicio, SUPUESTOS_CAMPANA
 
 Tasa = Query(None, gt=0, lt=1, description='tasa del mes, por ejemplo 0.20')
 
@@ -176,13 +177,37 @@ def _rutas_servicio(obtener: Callable[..., Servicio], id_de: Callable[..., str |
         return manejar(sv, sv.lotes, escenario, tasa)
 
     @r.get('/cobertura')
-    def cobertura(escenario: str | None = None, tasa: float | None = Tasa, sv: Servicio = Depends(obtener)):
-        return manejar(sv, sv.cobertura, escenario, tasa)
+    def cobertura(escenario: str | None = None, tasa: float | None = Tasa, contactos: int | None = Query(None, ge=0), sv: Servicio = Depends(obtener)):
+        return manejar(sv, sv.cobertura, escenario, tasa, contactos=contactos)
 
     @r.get('/clientes/prioridad')
-    def prioridad(top: int = Query(50, ge=1, le=500), lote: str | None = None, escenario: str | None = None,
+    def prioridad(top: int = Query(50, ge=1, le=5000), lote: str | None = None, escenario: str | None = None,
+                  tasa: float | None = Tasa,
                   sv: Servicio = Depends(obtener)):
-        return manejar(sv, sv.prioridad, top, lote, escenario)
+        return manejar(sv, sv.prioridad, top, lote, escenario, tasa)
+
+    @r.get('/clientes/prioridad.{formato}')
+    def exportar_prioridad(formato: str, top: int = Query(50, ge=1, le=5000), tasa: float | None = Tasa,
+                           sv: Servicio = Depends(obtener)):
+        if formato not in ('csv', 'xlsx'):
+            raise HTTPException(404, 'Formato no disponible')
+        clientes = sv.prioridad(top, tasa=tasa)['clientes']
+        filas = [[c['id'], c['probabilidad'], c['lote'], c['edad'], c['ingreso'],
+                  '; '.join(f"{m['etiqueta']}: {m['valor']}" for m in c['motivos'])] for c in clientes]
+        tabla = pd.DataFrame(filas, columns=['Cliente', 'Probabilidad', 'Lote', 'Edad', 'Ingreso (S/)', 'Motivos'])
+        if formato == 'csv':
+            # Avoid spreadsheet formula execution on untrusted text.
+            for col in ('Cliente', 'Lote', 'Motivos'):
+                tabla[col] = tabla[col].map(lambda v: "'" + v if v.lstrip().startswith(('=', '+', '-', '@')) else v)
+            return _descarga(tabla.to_csv(index=False).encode('utf-8-sig'), 'text/csv', 'prioridad.csv')
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine='openpyxl') as writer:
+            tabla.to_excel(writer, index=False, sheet_name='Prioridad')
+            for fila in writer.sheets['Prioridad'].iter_rows():
+                for celda in fila:
+                    if celda.data_type == 'f':
+                        celda.data_type = 's'
+        return _descarga(buf.getvalue(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'prioridad.xlsx')
 
     @r.get('/segmentos')
     def segmentos(escenario: str | None = None, tasa: float | None = Tasa, sv: Servicio = Depends(obtener)):
@@ -361,6 +386,11 @@ def crear_app(cfg: Config, servicio: Servicio | None = None, gestor: GestorCorri
         except EscenarioDesconocido:
             raise HTTPException(404, f'Escenario desconocido. Disponibles: {list(sv.cfg.escenarios)}')
         return _descarga(contenido, 'application/pdf', nombre)
+
+    @app.get('/corridas/{id}/personal')
+    def personal_corrida(id: str, pct_asesor: float | None = PctAsesor(), minutos: float | None = Minutos(),
+                         horas: float | None = Horas(), dias: int | None = DiasPersonal()):
+        return sv_de(id).personal(_supuestos(SUPUESTOS_CAMPANA, pct_asesor, minutos, horas, dias))
 
     @app.get('/personal')
     def personal():

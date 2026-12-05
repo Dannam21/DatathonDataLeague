@@ -17,9 +17,9 @@ export interface Escenario { escenario: string; regla: string; tasa: number; tot
 export interface Lote { lote: string; clientes: number; esperado: number; total: number; incertidumbre: number; tasa_lote: number }
 export interface Lotes { escenario: string; tasa: number; total: number; incertidumbre_total: number; lotes: Lote[] }
 export interface PuntoCobertura { clientes: number; pct_clientes: number; desembolsos: number; pct_desembolsos: number }
-export interface Cobertura { escenario: string; tasa: number; clientes: number; esperados: number; curva: PuntoCobertura[] }
+export interface Cobertura { escenario: string; tasa: number; clientes: number; esperados: number; curva: PuntoCobertura[]; pct_cubierto?: number }
 export interface Motivo { variable: string; etiqueta: string; valor: string; aporte: number }
-export interface Cliente { id: string; lote: string; probabilidad: number; ranking: number; decil: number; motivos: Motivo[] }
+export interface Cliente { id: string; lote: string; probabilidad: number; ranking: number; decil: number; motivos: Motivo[]; edad?: number | null; ingreso?: number | null }
 export interface Prioridad { escenario: string; tasa: number; lote: string | null; clientes: Cliente[] }
 export interface Variable { variable: string; etiqueta: string; importancia_pct: number }
 export interface Kaggle { escenario: string; publico: number; privado: number; seleccionado?: boolean }
@@ -33,6 +33,7 @@ export interface Rejilla { lotes: string[]; filas: { tasa: number; totales: numb
 export interface Instantanea {
   salud: Salud; nivel: Nivel; escenarios: Escenario[]; lotes: Record<string, Lotes>; cobertura: Cobertura
   variables: Variable[]; validacion: Validacion; prioridad: Record<string, Prioridad>; rejilla: Rejilla
+  personal?: Personal; segmentos?: Segmentos
 }
 
 // ------------------------------------------------------------------ corridas y validación previa
@@ -63,7 +64,7 @@ export interface Corrida extends CorridaResumen {
   filas: Partial<Record<Rol, number>>; version: string; huella_config: string
 }
 export interface Historial { activa: string; corridas: CorridaResumen[] }
-export interface GrupoSegmento { grupo: string; clientes: number; pct_clientes: number; esperados: number; tasa: number }
+export interface GrupoSegmento { grupo: string; clientes: number; pct_clientes: number; esperados: number; tasa: number; participacion?: number; alerta_sbs?: boolean }
 export interface Segmento { clave: string; titulo: string; variable: string | null; grupos: GrupoSegmento[] }
 export interface Segmentos { escenario: string; tasa: number; tasa_general: number; segmentos: Segmento[] }
 export interface InfoCorrida { id: string; modo: Modo | 'base'; modo_nombre: string; creada: string | null; estado?: EstadoCorrida }
@@ -271,3 +272,21 @@ export function compararLocal(d: Instantanea, ta: number, tb: number, cap: Capac
                   lotes_sobre_azar: lotes.filter(l => l.supera_azar).length },
   }
 }
+
+export interface SupuestosCampana {
+  pct_asesor: number; minutos: number; horas: number; dias: number
+}
+export interface Personal {
+  supuestos: SupuestosCampana; desembolsos_por_punto: number; asesores_por_punto: number
+  escenarios: (Escenario & { asesores: number; diferencia: number })[]
+}
+export const personalCorrida = (id: string, supuestos: SupuestosCampana) =>
+  pedir<Personal>(rutaCorrida(id) + '/personal', { ...supuestos })
+export const segmentosCampana = (id: string, tasa: number) =>
+  pedir<Segmentos>(rutaCorrida(id) + '/segmentos', { tasa })
+export const coberturaCampana = (id: string, tasa: number, contactos: number) =>
+  pedir<Cobertura>(rutaCorrida(id) + '/cobertura', { tasa, contactos })
+export const prioridadCampana = (id: string, tasa: number, top: number) =>
+  pedir<Prioridad>(rutaCorrida(id) + '/clientes/prioridad', { tasa, top })
+export const urlPrioridadCampana = (id: string, tasa: number, top: number, formato: 'csv' | 'xlsx') =>
+  url(rutaCorrida(id) + '/clientes/prioridad.' + formato, { tasa, top })

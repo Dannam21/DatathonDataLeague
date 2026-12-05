@@ -454,3 +454,31 @@ a.boton { display: inline-block; text-decoration: none; }
 .nota-tabla { margin: 14px 0 0; font-size: 13px; color: var(--piedra); }
 .supera.vacio { visibility: hidden; }
 @media (max-width: 560px) { .delta-lote { display: none; } }
+
+/* Campaign controls and result details */
+.campana, .campana-panel { color: #14213D; }
+.campana summary { cursor: pointer; color: #0F5257; font-weight: 700; }
+.campana-campos { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end; margin: .75rem 0; }
+.campana-campos label, .campana-rango { display: grid; gap: .3rem; min-width: 0; }
+.campana-campos select, .campana-campos input:not([type=range]) {
+  max-width: 100%; min-height: 2.5rem; padding: .35rem .5rem; color: inherit;
+  border: 1px solid #657c7d; border-radius: .35rem; background: white; font: inherit;
+}
+.campana-campos input[type=number] { width: 7rem; }
+.campana-campos input[type=range], .campana-rango input { accent-color: #0F5257; width: 100%; }
+.rango-campana svg { width: 100%; max-width: 40rem; display: block; }
+.rango-campana ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: .35rem; list-style: none; padding: 0; margin: .25rem 0; }
+.rango-campana li { font-size: .85rem; }
+.rango-campana li strong { display: block; }
+.campana-pestanas { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0; }
+.campana-pestanas button { font: inherit; color: #0F5257; background: #EEF3F2; border: 1px solid #0F5257; border-radius: .4rem; padding: .55rem .75rem; cursor: pointer; text-align: left; }
+.campana-pestanas button[aria-selected=true] { background: #0F5257; color: white; }
+.campana-panel { min-width: 0; }
+.campana-tabla { overflow: auto; max-width: 100%; max-height: 34rem; margin: .8rem 0; }
+.campana-tabla table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+.campana-tabla caption { text-align: left; padding: .4rem; font-weight: 700; }
+.campana-tabla th, .campana-tabla td { border-bottom: 1px solid #dae5e4; padding: .5rem .65rem; }
+.campana-tabla thead { background: #EEF3F2; }
+.campana-barras, .campana-curva { width: min(100%, 40rem); display: block; }
+.campana-barras text, .campana-curva text { font-size: 12px; fill: #14213D; }
+.campana-rango { max-width: 40rem; }

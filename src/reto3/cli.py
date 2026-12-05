@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser('validar'); v.add_argument('--sin-rondas', action='store_true', help='omite el early stopping')
     t = sub.add_parser('todo'); t.add_argument('--validar', action='store_true')
     x = sub.add_parser('exportar', help='instantánea JSON para el frontend (modo sin servidor)')
+    x.add_argument('--incluir-clientes', action='store_true', help='incluye hasta 5.000 clientes; solo para uso local autorizado')
     x.add_argument('--salida', default='frontend/src/datos/instantanea.json')
     s = sub.add_parser('servir'); s.add_argument('--host', default='127.0.0.1'); s.add_argument('--puerto', type=int, default=8000)
     s.add_argument('--cors', help='orígenes permitidos separados por coma (por defecto *, o la variable RETO3_CORS)')
@@ -83,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             from pathlib import Path
             from .servicio import Servicio
             destino = Path(a.salida); destino.parent.mkdir(parents=True, exist_ok=True)
-            destino.write_text(json.dumps(Servicio(cfg).instantanea(), ensure_ascii=False, separators=(',', ':')))
+            destino.write_text(json.dumps(Servicio(cfg).instantanea(incluir_clientes=a.incluir_clientes), ensure_ascii=False, separators=(',', ':')))
             logging.getLogger('reto3').info('Instantánea escrita en %s (%.0f KB)', destino, destino.stat().st_size / 1024)
         elif a.comando == 'servir':
             import uvicorn

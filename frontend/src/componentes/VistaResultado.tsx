@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  CORRIDA_BASE, compararLocal, compararTasas, lotesDeRejilla, lotesParaTasa, prioridadLote, resultadoCorrida,
-  type Capacidad, type Comparacion as DatosComparacion, type CorridaResumen, type Instantanea, type Lotes, type Prioridad, type ResultadoCorrida,
+  CORRIDA_BASE, compararLocal, compararTasas, lotesDeRejilla, lotesParaTasa, resultadoCorrida,
+  type Capacidad, type Comparacion as DatosComparacion, type CorridaResumen, type Instantanea, type Lotes, type ResultadoCorrida,
 } from '../api'
 import { dec, entero, mesCorte, mesObjetivo, nombreCorrida, nombreEscenario, pct } from '../formato'
 import Marea, { type Marcador } from './Marea'
 import Comparacion, { type Atajo } from './Comparacion'
 import Recorrido from './Recorrido'
-import Llamadas from './Llamadas'
+import { EscenariosCampana, PrioridadCampana, RangoCampana, SegmentosCampana, Supuestos, usarCobertura, usarSupuestos, ValidacionCampana } from './Campana'
 import Descargas from './Descargas'
+import DescargasLote from './DescargasLote'
 
 interface Props {
   d: Instantanea | ResultadoCorrida
@@ -27,12 +28,15 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
   const [tasa, setTasa] = useState(oficial.tasa)
   const [lotes, setLotes] = useState<Lotes>(d.lotes[oficial.escenario])
   const [sel, setSel] = useState<string | null>(null)
-  const [prioridad, setPrioridad] = useState<Prioridad | null>(d.prioridad.todos)
+  const [pestana, setPestana] = useState(0)
+  const [supuestos, setSupuestos] = usarSupuestos()
+  const cobertura = usarCobertura(d, corrida, tasa)
   const [otra, setOtra] = useState<string>('')
   const [comparar, setComparar] = useState<{ etiqueta: string; total: number; totales: Record<string, number> } | null>(null)
   const pedido = useRef(0)
   // capacidad del equipo: la usan «A quién llamar» y el panel A vs B
-  const [cap, setCap] = useState<Capacidad>({ asesores: 40, llamadas: 30, dias: 20 })
+  const [equipo, setEquipo] = useState({ asesores: 40, llamadas: 30 })
+  const cap: Capacidad = { ...equipo, dias: supuestos.dias }
   // modo «Comparar dos tasas»: A = la tasa de la línea; B = la otra
   const [dos, setDos] = useState<{ b: number; activo: Marcador } | null>(null)
   const [modoComp, setModoComp] = useState<'tasas' | 'corridas'>('tasas')
@@ -40,12 +44,6 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
   const [cargandoComp, setCargandoComp] = useState(false)
   const [soltado, setSoltado] = useState(0)                     // sube al soltar un marcador: ahí se llama a la API
   const ultimo = useRef({ tasa: oficial.tasa, b: oficial.tasa })
-
-  useEffect(() => {
-    let vigente = true
-    prioridadLote(d, sel, corrida).then(p => { if (vigente) setPrioridad(p) })
-    return () => { vigente = false }
-  }, [sel, corrida, d])
 
   // comparar con otra corrida: su total oficial, por lote
   useEffect(() => {
@@ -62,6 +60,7 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
   }, [otra, corridas])
 
   const elegirEscenario = (nombre: string) => {
+    ++pedido.current
     const e = d.escenarios.find(x => x.escenario === nombre)!
     setEscenario(nombre); setTasa(e.tasa); setLotes(d.lotes[nombre])
   }
@@ -70,9 +69,9 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
   const moverTasa = useCallback((t: number, final: boolean) => {
     const coincide = d.escenarios.find(e => Math.abs(e.tasa - t) < 0.0004)
     if (final && coincide) { elegirEscenario(coincide.escenario); return }
+    const n = ++pedido.current
     setEscenario(null); setTasa(t); setLotes(lotesDeRejilla(d, t))
     if (final) {
-      const n = ++pedido.current
       lotesParaTasa(d, t, corrida).then(l => { if (n === pedido.current) setLotes({ ...l, tasa: t }) })
     }
   }, [d, corrida])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,7 +121,7 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
         .finally(() => { if (vigente) setCargandoComp(false) })
     }, 120)
     return () => { vigente = false; clearTimeout(t) }
-  }, [soltado, cap, modoComp, otra, corrida, dos !== null])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [soltado, equipo, cap.dias, modoComp, otra, corrida, dos !== null])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape: vuelve al modo normal
   useEffect(() => {
@@ -149,7 +148,6 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
   const etiquetaB = modoComp === 'corridas' ? `${otraInfo?.etiqueta ?? ''}, ${pct(tasa)}` : dos ? nombreTasa(dos.b) : ''
 
   const objetivo = d.nivel.corte_prueba ? mesObjetivo(d.nivel.corte_prueba) : 'el próximo mes'
-  const loteSel = useMemo(() => lotes.lotes.find(l => l.lote === sel) ?? null, [lotes, sel])
   const incLote = lotes.lotes.reduce((a, l) => a + l.incertidumbre, 0) / Math.max(lotes.lotes.length, 1)
   const picos = d.nivel.meses.filter(m => !m.normal).sort((a, b) => b.tasa - a.tasa)
 
@@ -197,16 +195,11 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
             {pct(lotes.tasa)} de {entero(d.salud.clientes)} · margen por azar ±{entero(lotes.incertidumbre_total)} en total, ±{entero(incLote)} por lote
           </p>
           <p className="guia">Arrastra la línea amarilla para probar otra tasa. Toca un tubo para ver a quién llamar en ese lote.</p>
-          <div className="escenarios" role="radiogroup" aria-label="Escenarios">
-            {d.escenarios.map(e => (
-              <button key={e.escenario} role="radio" aria-checked={escenario === e.escenario}
-                      className={`chip ${escenario === e.escenario ? 'activo' : ''} ${e.oficial ? 'oficial' : ''}`}
-                      onClick={() => elegirEscenario(e.escenario)}>
-                <b>{nombreEscenario(e.escenario)}</b>
-                <span>{pct(e.tasa)} · {entero(e.total)}</span>
-              </button>
-            ))}
-          </div>
+          <RangoCampana d={d} total={lotes.total} cobertura={cobertura} supuestos={supuestos} />
+          <Supuestos d={d} escenario={escenario} tasa={tasa} cambiarEscenario={nombre => {
+            elegirEscenario(nombre)
+            setSoltado(n => n + 1)
+          }} cambiarTasa={t => moverA(limitar(t), true)} supuestos={supuestos} cambiar={setSupuestos} />
         </div>
         <div className="tanque">
           <div className="barra-tanque">
@@ -219,7 +212,10 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
                 </>}
           </div>
           <Marea lotes={lotes.lotes} tasa={tasa} pico={d.nivel.pico_historico} mes={objetivo} comparar={comparar}
-                 picoEtiqueta={`pico, corte ${mesCorte(picos[0]?.mes ?? '')}`} seleccionado={sel} onTasa={dos ? moverA : moverTasa} onSeleccion={setSel}
+                 picoEtiqueta={`pico, corte ${mesCorte(picos[0]?.mes ?? '')}`} seleccionado={sel} onTasa={dos ? moverA : moverTasa} onSeleccion={lote => {
+                   setSel(lote)
+                   if (lote) setPestana(3)
+                 }}
                  dos={dos && vistaComp ? {
                    tasaB: modoComp === 'corridas' ? null : dos.b, etiquetaB: etiquetaB, activo: dos.activo,
                    totalesB: Object.fromEntries(vistaComp.lotes.map(l => [l.lote, l.b])),
@@ -231,6 +227,12 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
         </div>
       </section>
 
+      {dos && <div className="campana-campos" role="group" aria-label="Capacidad de llamadas para comparar">
+        <label>Asesores para llamadas<input type="number" min={1} max={500} value={equipo.asesores}
+          onChange={e => setEquipo({ ...equipo, asesores: Math.max(1, Math.min(500, Math.round(e.target.valueAsNumber) || 1)) })} /></label>
+        <label>Llamadas por día<input type="number" min={1} max={200} value={equipo.llamadas}
+          onChange={e => setEquipo({ ...equipo, llamadas: Math.max(1, Math.min(200, Math.round(e.target.valueAsNumber) || 1)) })} /></label>
+      </div>}
       {dos && vistaComp && (
         <Comparacion c={vistaComp} etiquetaA={etiquetaA} etiquetaB={etiquetaB} capacidad={cap} corrida={corrida} otra={otraInfo}
                      modo={modoComp} onModo={setModoComp} onIntercambiar={intercambiar} atajos={atajos} onAtajo={usarAtajo}
@@ -245,14 +247,29 @@ export default function VistaResultado({ d, corrida, corridas, onElegirCorrida }
         </section>
       )}
 
-      <div className="fila-recorrido">
-        <Recorrido d={d} tasa={tasa} incertidumbreLote={incLote} />
-        <Descargas corrida={corrida} escenario={escenario} onEnvioTasa={descargar} />
+      <div className="campana-pestanas" role="tablist" aria-label="Resultado">
+        {['Resumen', 'Escenarios y personal', 'Lotes y segmentos', 'A quién llamar', 'Cómo lo validamos'].map((label, i) =>
+          <button type="button" role="tab" id={`campana-tab-${i}`} key={label} aria-selected={pestana === i}
+            aria-controls="campana-panel" tabIndex={pestana === i ? 0 : -1} onClick={() => setPestana(i)}
+            onKeyDown={e => {
+              const destino = ({ ArrowRight: (i + 1) % 5, ArrowLeft: (i + 4) % 5, Home: 0, End: 4 } as Record<string, number>)[e.key]
+              if (destino === undefined) return
+              e.preventDefault(); setPestana(destino); document.getElementById(`campana-tab-${destino}`)?.focus()
+            }}>{label}</button>)}
       </div>
-
-      <Llamadas cobertura={d.cobertura} totalEsperado={lotes.total} prioridad={prioridad} lote={loteSel} mes={objetivo} onTodos={() => setSel(null)}
-                descarga={{ corrida, lotes: lotes.lotes.map(l => l.lote), vista: { escenario, tasa } }}
-                capacidad={cap} onCapacidad={setCap} />
+      <section id="campana-panel" role="tabpanel" tabIndex={0} aria-labelledby={`campana-tab-${pestana}`} className="campana-panel">
+        {pestana === 0 && <div className="fila-recorrido">
+          <Recorrido d={d} tasa={tasa} incertidumbreLote={incLote} />
+          <Descargas corrida={corrida} escenario={escenario} onEnvioTasa={descargar} />
+        </div>}
+        {pestana === 1 && <EscenariosCampana d={d} corrida={corrida} escenario={escenario} lotes={lotes} supuestos={supuestos} />}
+        {pestana === 2 && <SegmentosCampana d={d} corrida={corrida} lotes={lotes} tasa={tasa} />}
+        {pestana === 3 && <>
+          <PrioridadCampana d={d} corrida={corrida} tasa={tasa} cobertura={cobertura} lote={sel} cambiarLote={setSel} />
+          <DescargasLote corrida={corrida} lote={sel} lotes={lotes.lotes.map(l => l.lote)} vista={{ escenario, tasa }} />
+        </>}
+        {pestana === 4 && <ValidacionCampana d={d} />}
+      </section>
     </>
   )
 }

@@ -438,3 +438,60 @@ def test_informes_pdf(app_sintetica, datos_sinteticos):
     assert len(z.namelist()) == 20 and all(n.endswith('.pdf') for n in z.namelist())
     assert cli.get(f'/corridas/{id}/lotes/L99/informe.pdf').status_code == 404
     assert cli.get(f'/corridas/{id}/informe.pdf', params={'pct_asesor': 2}).status_code == 422
+
+
+def test_planificador_corrida(cfg_sintetico, datos_sinteticos):
+    from fastapi.testclient import TestClient
+    from reto3.api import crear_app
+
+    for archivo in ('entrenamiento.csv', 'prueba.csv'):
+        ruta = datos_sinteticos / archivo
+        datos = pd.read_csv(ruta)
+        datos['EDAD'] = 20 + datos.index % 50
+        datos['INGRESO'] = 1000 + datos.index % 5000
+        datos.to_csv(ruta, index=False)
+    pipeline.entrenar(cfg_sintetico)
+    app = crear_app(cfg_sintetico)
+    cli, gestor = TestClient(app), app.state.gestor
+    creada = cli.post('/corridas', data={'modo': 'solo_prediccion'}, files=_multipart(datos_sinteticos))
+    assert creada.status_code < 300
+    gestor.esperar()
+    base = f"/corridas/{creada.json()['id']}"
+    r = cli.get(f'{base}/personal')
+    assert r.status_code == 200
+    personal = r.json()
+    assert personal['supuestos'] == {'pct_asesor': 0.9, 'minutos': 60, 'horas': 6, 'dias': 22}
+    for fila in personal['escenarios']:
+        assert fila['asesores'] == pytest.approx(fila['total'] * .9 / 132)
+    assert cli.get(f'{base}/personal', params={'horas': 0}).status_code == 422
+    otro = cli.get(f'{base}/personal', params={'minutos': 30}).json()
+    assert otro['asesores_por_punto'] == pytest.approx(personal['asesores_por_punto'] / 2)
+    assert cli.get('/personal').json()['pct_asesor'] == 0.7
+
+    segmentos = cli.get(f'{base}/segmentos').json()
+    for segmento in segmentos['segmentos']:
+        assert sum(g['participacion'] for g in segmento['grupos']) == pytest.approx(1, abs=0.001)
+        assert all('alerta_sbs' in g for g in segmento['grupos'])
+
+    clientes = cli.get(f'{base}/clientes/prioridad', params={'top': 5}).json()['clientes']
+    assert len(clientes) == 5
+    assert all(c['edad'] == 20 + int(c['id'][1:]) % 50 for c in clientes)
+    assert all(c['ingreso'] == 1000 + int(c['id'][1:]) % 5000 for c in clientes)
+    assert [c['ranking'] for c in clientes] == list(range(1, 6))
+
+    import io
+    csv = cli.get(f'{base}/clientes/prioridad.csv', params={'top': 5})
+    excel = cli.get(f'{base}/clientes/prioridad.xlsx', params={'top': 5})
+    assert csv.status_code == excel.status_code == 200
+    ids = [c['id'] for c in clientes]
+    assert pd.read_csv(io.BytesIO(csv.content), dtype={'Cliente': str})['Cliente'].tolist() == ids
+    assert pd.read_excel(io.BytesIO(excel.content), dtype={'Cliente': str})['Cliente'].tolist() == ids
+
+    sv = gestor.servicio(creada.json()['id'])
+    instantanea = sv.instantanea()
+    assert instantanea['personal']['supuestos'] == personal['supuestos']
+    assert instantanea['segmentos']['segmentos'] == segmentos['segmentos']
+    assert all('edad' not in c and 'ingreso' not in c for c in instantanea['prioridad']['todos']['clientes'])
+    local = sv.instantanea(incluir_clientes=True)
+    assert len(local['prioridad']['todos']['clientes']) == len(sv.pred.ids)
+    assert local['prioridad']['todos']['clientes'][:5] == clientes

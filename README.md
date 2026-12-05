@@ -127,3 +127,24 @@ referencia/            los 6 CSV subidos a Kaggle (para la prueba de regresión)
 docs/ARQUITECTURA.md · docs/DEMO.md
 corridas/              (se crea al usar) una carpeta por carga
 ```
+
+### Planificación de campaña
+
+En **Resultado**, abre **Supuestos de campaña** para ajustar el escenario, la tasa
+y la capacidad comercial. La capacidad se guarda en el navegador, sin cambiar
+el modelo. El dimensionamiento muestra equivalentes a tiempo completo sin
+redondear hacia arriba; los informes PDF conservan sus supuestos de siempre.
+
+- `GET /corridas/{id}/personal`: parte de 90 %, 60 minutos, 6 horas y 22 días.
+  Acepta `pct_asesor` como fracción (por ejemplo, `0.9`), `minutos`, `horas` y `dias`.
+- `GET /corridas/{id}/segmentos?tasa=0.1983`: agrega participación estimada y alertas SBS.
+- `GET /corridas/{id}/clientes/prioridad?tasa=0.1983&top=50`: incluye edad e ingreso cuando
+  están disponibles. Las variantes `prioridad.csv` y `prioridad.xlsx` exportan
+  la misma selección, independientemente del orden visual y de los filtros.
+
+`reto3 exportar` incluye personal y segmentos en la nueva instantánea. Si el
+entorno de uso es local y su distribución está autorizada, se puede usar
+`--incluir-clientes` para agregar hasta 5.000 contactos. No se debe publicar ni
+versionar una instantánea enriquecida con datos de clientes. La instantánea
+histórica incluida en el repositorio no contiene segmentos ni los 5.000 contactos
+y la vista lo informa sin inventar datos.

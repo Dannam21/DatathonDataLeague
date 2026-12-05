@@ -14,12 +14,14 @@ import pandas as pd
 
 from . import __version__
 from .artefactos import Artefactos
-from .config import Config
+from .config import Config, ConfigPersonal
 from .datos import SIN_DATO
 from .evaluacion import lotes_son_aleatorios
 from .explicacion import etiqueta, motivos, motivos_texto
 from .nivel import es_normal
 from .pipeline import Prediccion, puntuar
+
+SUPUESTOS_CAMPANA = ConfigPersonal(pct_asesor=0.90, minutos=60, horas=6, dias=22)
 
 # Segmentos para negocio: (clave, título, variable, cómo agrupar)
 SEGMENTOS = [
@@ -138,6 +140,16 @@ class Servicio:
                         'oficial': n == self.cfg.escenario_oficial})
         return out
 
+    def personal(self, supuestos: ConfigPersonal = SUPUESTOS_CAMPANA) -> dict:
+        factor = supuestos.pct_asesor * supuestos.minutos / (60 * supuestos.horas * supuestos.dias)
+        filas = self.escenarios()
+        base = next(f['total'] for f in filas if f['oficial'])
+        por_punto = len(self.pred.ids) / 100
+        return {'supuestos': supuestos.a_dict(), 'desembolsos_por_punto': por_punto,
+                'asesores_por_punto': por_punto * factor,
+                'escenarios': [{**f, 'asesores': f['total'] * factor,
+                                'diferencia': f['total'] - base} for f in filas]}
+
     def lotes(self, escenario: str | None = None, tasa: float | None = None) -> dict:
         nombre, t = self.tasa(escenario, tasa)
         return self._lotes(round(t, 6), nombre)
@@ -176,19 +188,26 @@ class Servicio:
                 'curva': [{'clientes': int(k), 'pct_clientes': k / n, 'desembolsos': round(float(acum[k - 1]), 1),
                            'pct_desembolsos': float(acum[k - 1] / acum[-1])} for k in ks]}
 
-    def prioridad(self, top: int = 50, lote: str | None = None, escenario: str | None = None) -> dict:
-        nombre, t = self.tasa(escenario)
+    def prioridad(self, top: int = 50, lote: str | None = None, escenario: str | None = None, tasa: float | None = None) -> dict:
+        nombre, t = self.tasa(escenario, tasa)
         p = self._probs(t)
         idx = self._orden if lote is None else self._orden[self._lote_cliente[self._orden] == lote]
         idx = idx[:top]
         X = self.pred.X.iloc[idx]
         mot = motivos(self.art.modelo.contribuciones(X), X)
+
+        def numero(columna, posicion):
+            if columna not in X:
+                return None
+            valor = pd.to_numeric(X[columna].iloc[posicion], errors='coerce')
+            return float(valor) if pd.notna(valor) and np.isfinite(valor) else None
         ranking = np.empty(len(p), int); ranking[self._orden] = np.arange(1, len(p) + 1)
         return {'escenario': nombre, 'tasa': t, 'lote': lote,
                 'clientes': [{'id': str(self.pred.ids.iloc[i]), 'lote': str(self._lote_cliente[i]),
                               'probabilidad': round(float(p[i]), 4), 'ranking': int(ranking[i]),
-                              'decil': int(np.ceil(ranking[i] / len(p) * 10)), 'motivos': m}
-                             for i, m in zip(idx, mot)]}
+                              'decil': int(np.ceil(ranking[i] / len(p) * 10)), 'motivos': m,
+                              'edad': numero('EDAD', pos), 'ingreso': numero('INGRESO', pos)}
+                             for pos, (i, m) in enumerate(zip(idx, mot))]}
 
     def ranking(self) -> tuple[np.ndarray, np.ndarray]:
         """Ranking (1 = más propenso) y decil por cliente, con la misma fórmula que clientes_priorizados.csv."""
@@ -219,9 +238,15 @@ class Servicio:
             tab = p.groupby(g[mascara], sort=False).agg(['size', 'sum', 'mean'])
             tab = tab.loc[[e for e in orden if e in tab.index]] if orden else tab.sort_values('size', ascending=False)
             total = p_todos.groupby(g, sort=False).mean() if lote is not None else None
+            alertas = set()
+            if modo == 'sbs':
+                codigos = x.astype(str).str.extract(r'^([1-4])(?:\.|$)', expand=False).notna()
+                alertas = set(g[codigos.to_numpy()])
             out.append({'clave': clave, 'titulo': titulo, 'variable': var,
                         'grupos': [{'grupo': str(k), 'clientes': int(r['size']), 'pct_clientes': round(float(r['size'] / len(p)), 5),
-                                    'esperados': round(float(r['sum']), 1), 'tasa': round(float(r['mean']), 5),
+                                    'esperados': round(float(r['sum']), 1),
+                                    'participacion': round(float(r['sum'] / p.sum()), 5) if p.sum() else 0.0,
+                                    'alerta_sbs': k in alertas, 'tasa': round(float(r['mean']), 5),
                                     **({'tasa_total': round(float(total[k]), 5)} if total is not None else {})}
                                    for k, r in tab.iterrows()]})
         return {'escenario': nombre, 'tasa': t, 'lote': lote, 'tasa_general': float(p.mean()),
@@ -340,11 +365,20 @@ class Servicio:
                           'esperados': [l['esperado'] for l in ls]})
         return {'lotes': [l for l in self.pred.plantilla[self.c.lote]], 'filas': filas}
 
-    def instantanea(self) -> dict:
+    def instantanea(self, incluir_clientes: bool = False) -> dict:
         """Todo lo que el frontend necesita, en un solo JSON (modo sin servidor)."""
         lotes = list(self.pred.plantilla[self.c.lote])
+        # Only explicit local exports may embed a larger contact list.
+        lista = {'todos': self.prioridad(5000 if incluir_clientes else 60),
+                 **{l: self.prioridad(25, lote=l) for l in lotes}}
+        if not incluir_clientes:
+            for prioridad in lista.values():
+                for cliente in prioridad['clientes']:
+                    cliente.pop('edad', None)
+                    cliente.pop('ingreso', None)
         return {'salud': {**self.salud(), 'origen': 'instantanea'}, 'nivel': self.nivel(),
                 'escenarios': self.escenarios(), 'lotes': {e['escenario']: self.lotes(e['escenario']) for e in self.escenarios()},
                 'cobertura': self.cobertura(), 'variables': self.variables(), 'validacion': self.validacion(),
-                'prioridad': {'todos': self.prioridad(60), **{l: self.prioridad(25, lote=l) for l in lotes}},
+                'personal': self.personal(), 'segmentos': self.segmentos(),
+                'prioridad': lista,
                 'rejilla': self.rejilla()}

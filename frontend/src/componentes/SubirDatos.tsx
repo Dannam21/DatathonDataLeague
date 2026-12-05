@@ -1,3 +1,4 @@
+import { hrefRuta } from '../rutas'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import {
   crearCorrida, estadoCorrida, urlPlantilla, validarArchivos,
@@ -108,6 +109,8 @@ export default function SubirDatos({ onTerminada }: Props) {
     <section className="subir" aria-labelledby="t-subir">
       <header className="subir-cab">
         <h2 id="t-subir">Subir datos</h2>
+        <p>Cada mes se agrega el corte anterior con su TARGET al entrenamiento y se reentrena; los datos no salen de la máquina del banco.</p>
+        <a className="boton suave" href={hrefRuta({ vista: 'resultado', id: 'base' })}>Volver al corte del reto</a>
         <p>Sube tus archivos (CSV con coma o punto y coma, o Excel .xlsx). Los revisamos antes de procesar y te decimos qué corregir.</p>
       </header>
 
