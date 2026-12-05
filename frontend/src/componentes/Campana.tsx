@@ -3,6 +3,7 @@ import {
   coberturaCampana, personalCorrida, prioridadCampana, segmentosCampana, urlPrioridadCampana,
   type Cliente, type Cobertura, type Instantanea, type Lotes, type Personal, type Segmentos, type SupuestosCampana,
 } from '../api'
+import { descargarInformeCliente } from '../informeClientePdf'
 import { dec, entero, pct, signo, nombreEscenario } from '../formato'
 
 const defecto: SupuestosCampana = { pct_asesor: .9, minutos: 60, horas: 6, dias: 22 }
@@ -200,6 +201,7 @@ export function usarCobertura(d: Instantanea, corrida: string | null, tasa: numb
 }
 
 function InformeCliente({ cliente }: { cliente: Cliente }) {
+  const [archivo, setArchivo] = useState('')
   const nivel = cliente.decil <= 3 ? 'alta' : cliente.decil <= 7 ? 'media' : 'baja'
   return <details className="informe-cliente">
     <summary>Ver informe de {cliente.id}</summary>
@@ -211,6 +213,10 @@ function InformeCliente({ cliente }: { cliente: Cliente }) {
     {cliente.motivos.length ? <ul>{cliente.motivos.map(m =>
       <li key={m.variable}><strong>{m.etiqueta}:</strong> {m.valor}</li>)}</ul>
       : <p>No hay señales disponibles para este cliente.</p>}
+    <button type="button" className="boton suave" onClick={() => setArchivo(descargarInformeCliente(cliente, nivel))}>
+      Descargar PDF
+    </button>
+    {archivo && <p role="status">{archivo} · Revisa Descargas en tu navegador para ver dónde se guardó.</p>}
     <p className="nota">Sirve para priorizar contactos. No indica aprobación ni rechazo de crédito.</p>
   </details>
 }
