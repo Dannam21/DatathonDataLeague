@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reto3"
+version = "7.0.0"
+description = "Data League 2026 · Reto 3: tamaño de la oportunidad (desembolsos por lote)"
+requires-python = ">=3.12"
+dependencies = ["numpy", "pandas", "scipy", "scikit-learn", "lightgbm", "pyyaml", "openpyxl", "reportlab", "matplotlib"]
+
+[project.optional-dependencies]
+api = ["fastapi", "uvicorn", "python-multipart"]
+dev = ["pytest", "httpx", "pypdf", "pypdfium2"]
+capturas = ["playwright"]          # opcional: revisa el informe en un navegador y saca capturas (usa el Chrome instalado)
+
+[project.scripts]
+reto3 = "reto3.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["lento: reentrena con los datos del reto (~2 min en total)"]

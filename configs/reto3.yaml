@@ -1,0 +1,71 @@
+# Configuración única de la solución. Ningún número del método vive "suelto" en el código:
+# para cambiar el modelo, la regla de nivel o los escenarios se edita este archivo.
+
+datos:
+  carpeta: data
+  archivos:
+    entrenamiento: entrenamiento.csv
+    prueba: prueba.csv
+    mapa_lotes: mapa_lotes_reto3.csv
+    plantilla: plantilla_envio_reto3.csv
+  columnas:
+    id: ID_REGISTRO
+    fecha: FECHA
+    objetivo: TARGET
+    lote: ID_LOTE
+    salida: TOTAL_ESTIMADO
+  categoricas: [PEOR_CALIFICACION_RCC_ULT12M, GENERO, ESTADO_CIVIL, TIPO_VIVIENDA, NIVEL_EDUCATIVO]
+
+modelo:                      # LightGBM binario con punto de partida por mes (init_score)
+  rondas: 400                # elegido con early stopping dejando cada mes fuera (comando `validar`)
+  semillas: [1, 2, 3]        # se promedian
+  semilla_composicion: 1     # modelo auxiliar que no ve el mes base
+  parametros:
+    objective: binary
+    learning_rate: 0.05
+    num_leaves: 31
+    min_child_samples: 200
+    feature_fraction: 0.8
+    bagging_fraction: 0.8
+    bagging_freq: 1
+    lambda_l2: 10
+    verbose: -1
+    deterministic: true
+    force_row_wise: true
+
+nivel:
+  umbral_atipico: 1.25       # un mes es atípico si su tasa supera 1.25 x la mediana (el pico de julio)
+
+escenarios:                  # ajuste en puntos porcentuales sobre la tasa estimada, o una tasa fija
+  principal: {ajuste_pts: 0.0}
+  bajo:      {ajuste_pts: -0.6}
+  medio:     {ajuste_pts: 0.18}
+  medio2:    {ajuste_pts: 0.25}
+  alto:      {ajuste_pts: 0.6}
+  pico:      {tasa: pico_historico}   # repite el mes atípico más alto (28.40%)
+
+escenario_oficial: medio2    # el envío seleccionado en Kaggle (privado 18.86)
+
+historial_kaggle:            # resultados reales (informativo: el método NO los usa)
+  - {escenario: principal, publico: 16.17, privado: 22.00}
+  - {escenario: medio,     publico: 14.83, privado: 19.64}
+  - {escenario: medio2,    publico: 14.67, privado: 18.86, seleccionado: true}
+  - {escenario: alto,      publico: 18.33, privado: 19.36}
+
+personal:                    # supuestos para pasar de desembolsos a asesores (informes PDF); NO tocan el modelo
+  pct_asesor: 0.70           # parte de los desembolsos que pasa por un asesor
+  minutos: 45                # minutos de asesor por desembolso
+  horas: 6                   # horas productivas por asesor y día
+  dias: 20                   # días hábiles del mes
+
+evaluacion:
+  repeticiones: 300          # particiones al azar en lotes para medir el MAE
+  semilla: 0
+  max_rondas_busqueda: 1000
+  paciencia: 50
+
+salida:
+  artefactos: artefactos
+  resultados: resultados
+  prefijo_envio: submission_reto3
+  corridas: corridas         # cargas desde el navegador: corridas/<id>/{datos,artefactos,resultados,informe}

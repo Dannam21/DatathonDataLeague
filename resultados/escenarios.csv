@@ -1,0 +1,7 @@
+escenario,regla,tasa,total,oficial
+principal,estimación +0.00 pts,0.19581911422156031,13364,False
+bajo,estimación -0.60 pts,0.1898191142215603,12955,False
+medio,estimación +0.18 pts,0.1976191142215603,13487,False
+medio2,estimación +0.25 pts,0.19831911422156032,13535,True
+alto,estimación +0.60 pts,0.20181911422156032,13774,False
+pico,tasa del mes atípico más alto,0.28398394746442907,19381,False

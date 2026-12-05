@@ -1,0 +1,67 @@
+{
+ "escenario_oficial": "medio2",
+ "tasa_oficial": 0.19831911422156032,
+ "total_oficial": 13535,
+ "nivel": {
+  "mes_base": "2025-08-31",
+  "tasa_base": 0.19363925621040956,
+  "propension_base": 0.19958445869410332,
+  "pico_historico": 0.28398394746442907,
+  "factor_composicion": 1.0112573145229504,
+  "tasa_estimada": 0.19581911422156031
+ },
+ "error_azar_por_lote": 21.946276297827005,
+ "lotes_aleatorios": {
+  "dispersion_real": 0.002286011864095459,
+  "dispersion_azar": 0.0022808890000241707,
+  "cociente": 1.0022459944658568
+ },
+ "escenarios": [
+  {
+   "escenario": "principal",
+   "regla": "estimación +0.00 pts",
+   "tasa": 0.19581911422156031,
+   "total": 13364,
+   "oficial": false
+  },
+  {
+   "escenario": "bajo",
+   "regla": "estimación -0.60 pts",
+   "tasa": 0.1898191142215603,
+   "total": 12955,
+   "oficial": false
+  },
+  {
+   "escenario": "medio",
+   "regla": "estimación +0.18 pts",
+   "tasa": 0.1976191142215603,
+   "total": 13487,
+   "oficial": false
+  },
+  {
+   "escenario": "medio2",
+   "regla": "estimación +0.25 pts",
+   "tasa": 0.19831911422156032,
+   "total": 13535,
+   "oficial": true
+  },
+  {
+   "escenario": "alto",
+   "regla": "estimación +0.60 pts",
+   "tasa": 0.20181911422156032,
+   "total": 13774,
+   "oficial": false
+  },
+  {
+   "escenario": "pico",
+   "regla": "tasa del mes atípico más alto",
+   "tasa": 0.28398394746442907,
+   "total": 19381,
+   "oficial": false
+  }
+ ],
+ "datos_prueba": {
+  "filas": 68248,
+  "huella": "ec0cb5e21a9cdf43"
+ }
+}
