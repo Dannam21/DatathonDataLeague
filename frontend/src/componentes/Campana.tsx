@@ -199,6 +199,22 @@ export function usarCobertura(d: Instantanea, corrida: string | null, tasa: numb
   return datos?.tasa === tasa ? datos : d.cobertura
 }
 
+function InformeCliente({ cliente }: { cliente: Cliente }) {
+  const nivel = cliente.decil <= 3 ? 'alta' : cliente.decil <= 7 ? 'media' : 'baja'
+  return <details className="informe-cliente">
+    <summary>Ver informe de {cliente.id}</summary>
+    <h3>Informe de prioridad comercial</h3>
+    <p><strong className={`prioridad-cliente prioridad-cliente--${nivel}`}>Prioridad {nivel}</strong></p>
+    <p><strong>{pct(cliente.probabilidad)}</strong> de probabilidad estimada de desembolso · Lote {cliente.lote} · Puesto {entero(cliente.ranking)}</p>
+    <p>El semáforo usa la posición del cliente en el ranking: deciles 1–3, prioridad alta; 4–7, media; 8–10, baja.</p>
+    <h4>Señales que elevan la estimación</h4>
+    {cliente.motivos.length ? <ul>{cliente.motivos.map(m =>
+      <li key={m.variable}><strong>{m.etiqueta}:</strong> {m.valor}</li>)}</ul>
+      : <p>No hay señales disponibles para este cliente.</p>}
+    <p className="nota">Sirve para priorizar contactos. No indica aprobación ni rechazo de crédito.</p>
+  </details>
+}
+
 export function PrioridadCampana({ d, corrida, tasa, cobertura, lote, cambiarLote }: {
   d: Instantanea; corrida: string | null; tasa: number; cobertura: Cobertura; lote: string | null; cambiarLote: (s: string | null) => void
 }) {
@@ -254,10 +270,10 @@ export function PrioridadCampana({ d, corrida, tasa, cobertura, lote, cambiarLot
         <a className="boton suave" href={urlPrioridadCampana(corrida, tasa, n, 'xlsx')} download>Descargar lista de contacto · Excel</a>
       </> : <button className="boton suave" onClick={() => descargarCsv(clientes)}>Descargar lista de contacto · CSV</button>}
     </div>}
-    <Tabla titulo="Clientes priorizados" columnas={['Cliente', 'Probabilidad', 'Por qué está en la lista', 'Lote', 'Edad', 'Ingreso S/']}>
+    <Tabla titulo="Clientes priorizados" columnas={['Cliente', 'Probabilidad', 'Por qué está en la lista', 'Lote', 'Edad', 'Ingreso S/', 'Informe']}>
       {visibles.map(c => <tr key={c.id}><th scope="row">{c.id}</th><td>{pct(c.probabilidad)}</td>
         <td>{c.motivos.map(m => <div key={m.variable}>{m.etiqueta}: {m.valor}</div>)}</td><td>{c.lote}</td>
-        <td>{c.edad == null ? '—' : entero(c.edad)}</td><td>{c.ingreso == null ? '—' : entero(c.ingreso)}</td></tr>)}
+        <td>{c.edad == null ? '—' : entero(c.edad)}</td><td>{c.ingreso == null ? '—' : entero(c.ingreso)}</td><td><InformeCliente cliente={c} /></td></tr>)}
     </Tabla>
     <p>Los motivos son las tres variables que más suben la probabilidad de cada cliente (contribuciones SHAP de LightGBM).</p>
   </>

@@ -482,3 +482,10 @@ a.boton { display: inline-block; text-decoration: none; }
 .campana-barras, .campana-curva { width: min(100%, 40rem); display: block; }
 .campana-barras text, .campana-curva text { font-size: 12px; fill: #14213D; }
 .campana-rango { max-width: 40rem; }
+
+.informe-cliente summary { cursor: pointer; font-weight: 700; color: #0F5257; }
+.informe-cliente[open] { min-width: 15rem; }
+.prioridad-cliente { display: inline-block; padding: .2rem .5rem; border-radius: .35rem; }
+.prioridad-cliente--alta { background: #DDF3E5; color: #14532D; }
+.prioridad-cliente--media { background: #FFF0BD; color: #684400; }
+.prioridad-cliente--baja { background: #FBE2DF; color: #862821; }
